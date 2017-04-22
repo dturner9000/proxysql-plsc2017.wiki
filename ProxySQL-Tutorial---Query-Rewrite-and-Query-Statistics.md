@@ -61,7 +61,7 @@ root@0564f5bf969a:~# proxy-admin -e 'show processlist'
 +-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
 | SessionID | user         | db   | hostgroup | command | time_ms | info                                      |
 +-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
-| 871       | plam_rewrite | plam | 2         | Query   | 172703  | SELECT /* Sleeping process */ sleep(3600) |
+| 927       | plam_rewrite | plam | 2         | Query   | 14752   | SELECT /* Sleeping process */ sleep(3600) |
 +-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
 ```
 
@@ -70,15 +70,15 @@ What do you notice about the output? We can see that the user is plam_rewrite, t
 Next, look at the processlist output for the master
 ```
 root@0564f5bf969a:~# master -e 'show processlist'
-+------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+
-| Id   | User         | Host             | db   | Command     | Time | State                                                         | Info             | Rows_sent | Rows_examined |
-+------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+
-|    5 | repl         | 172.18.0.7:54067 | NULL | Binlog Dump | 7298 | Master has sent all binlog to slave; waiting for more updates | NULL             |         0 |             0 |
-|   14 | proxysql     | 172.18.0.3:36017 | NULL | Sleep       |    1 |                                                               | NULL             |         0 |             0 |
-|  968 | plam_rewrite | 172.18.0.3:39848 | plam | Sleep       |    3 |                                                               | NULL             |         0 |             0 |
-| 1196 | proxysql     | 172.18.0.3:40835 | NULL | Sleep       |    1 |                                                               | NULL             |         1 |          1080 |
-| 3661 | root         | 172.18.0.2:51622 | NULL | Query       |    0 | starting                                                      | show processlist |         0 |             0 |
-+------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+
++------+--------------+------------------+------+-------------+-------+---------------------------------------------------------------+------------------+-----------+---------------+
+| Id   | User         | Host             | db   | Command     | Time  | State                                                         | Info             | Rows_sent | Rows_examined |
++------+--------------+------------------+------+-------------+-------+---------------------------------------------------------------+------------------+-----------+---------------+
+|    5 | repl         | 172.18.0.7:54067 | NULL | Binlog Dump | 12576 | Master has sent all binlog to slave; waiting for more updates | NULL             |         0 |             0 |
+|   14 | proxysql     | 172.18.0.3:36017 | NULL | Sleep       |     1 |                                                               | NULL             |         0 |             0 |
+|  968 | plam_rewrite | 172.18.0.3:39848 | plam | Sleep       |    11 |                                                               | NULL             |         0 |             0 |
+| 1196 | proxysql     | 172.18.0.3:40835 | NULL | Sleep       |     1 |                                                               | NULL             |         1 |          1080 |
+| 6301 | root         | 172.18.0.2:34007 | NULL | Query       |     0 | starting                                                      | show processlist |         0 |             0 |
++------+--------------+------------------+------+-------------+-------+---------------------------------------------------------------+------------------+-----------+---------------+
 ```
 
 Where is your query? Why aren't you seeing the query on the master. 
@@ -86,15 +86,15 @@ Where is your query? Why aren't you seeing the query on the master.
 Try checking the slave
 ```
 root@0564f5bf969a:~# slave -e 'show processlist'
-+------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
-| Id   | User         | Host             | db   | Command | Time | State                                                  | Info                                      | Rows_sent | Rows_examined |
-+------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
-|    6 | system user  |                  | NULL | Connect | 7397 | Waiting for master to send event                       | NULL                                      |         0 |             0 |
-|    7 | system user  |                  | NULL | Connect | 7382 | Slave has read all relay log; waiting for more updates | NULL                                      |         0 |             0 |
-|    8 | proxysql     | 172.18.0.3:36738 | NULL | Sleep   |    0 |                                                        | NULL                                      |         0 |             0 |
-|  433 | plam_rewrite | 172.18.0.3:38441 | plam | Query   | 1079 | User sleep                                             | SELECT /* Sleeping process */ sleep(3600) |         0 |             0 |
-| 3702 | root         | 172.18.0.2:48810 | NULL | Query   |    0 | starting                                               | show processlist                          |         0 |             0 |
-+------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
++------+--------------+------------------+------+---------+-------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
+| Id   | User         | Host             | db   | Command | Time  | State                                                  | Info                                      | Rows_sent | Rows_examined |
++------+--------------+------------------+------+---------+-------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
+|    6 | system user  |                  | NULL | Connect | 12584 | Waiting for master to send event                       | NULL                                      |         0 |             0 |
+|    7 | system user  |                  | NULL | Connect | 12569 | Slave has read all relay log; waiting for more updates | NULL                                      |         0 |             0 |
+|    8 | proxysql     | 172.18.0.3:36738 | NULL | Sleep   |     1 |                                                        | NULL                                      |         0 |             0 |
+| 6285 | plam_rewrite | 172.18.0.3:34516 | plam | Query   |    31 | User sleep                                             | SELECT /* Sleeping process */ sleep(3600) |         0 |             0 |
+| 6301 | root         | 172.18.0.2:59248 | NULL | Query   |     0 | starting                                               | show processlist                          |         0 |             0 |
++------+--------------+------------------+------+---------+-------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
 ```
 
 So proxysql has redirected the query to the slave. Why?
@@ -102,12 +102,12 @@ So proxysql has redirected the query to the slave. Why?
 ProxySQL offers more details with "show full processlist". Take a look. 
 IMPORTANT: Update this with same info as above since it was queried at a later time.
 ```
-mysql -u admin -padmin -h proxysql -P6032  -e 'show full processlist'
+root@0564f5bf969a:~# mysql -u admin -padmin -h proxysql -P6032  -e 'show full processlist'
 Warning: Using a password on the command line interface can be insecure.
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
 | ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                      |
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
-| 2        | 899       | plam_rewrite | plam | 172.18.0.2 | 34388    | 2         | 172.18.0.3 | 38441      | slave    | 3306     | Query   | 78275   | SELECT /* Sleeping process */ sleep(3600) |
+| 0        | 927       | plam_rewrite | plam | 172.18.0.2 | 37683    | 2         | 172.18.0.3 | 34516      | slave    | 3306     | Query   | 47339   | SELECT /* Sleeping process */ sleep(3600) |
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
 ```
 
@@ -166,13 +166,12 @@ Go ahead and kill the query via the proxy-admin connection
 ```
 root@0564f5bf969a:~# proxy-admin  -e 'show processlist' |grep -e plam_rewrite -e SELECT -e 3600 |awk '{print "kill connection " $1 ";"}' |proxy-admin -vvv
 --------------
-kill connection 915
+kill connection 927
 --------------
 
 Query OK, 0 rows affected (0.00 sec)
 
 Bye
-
 ```
 
 Now that we have gotten more comfortable with the topology and the tools let's look at the stats tables.
