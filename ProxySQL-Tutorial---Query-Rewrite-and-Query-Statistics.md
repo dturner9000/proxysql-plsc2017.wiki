@@ -224,6 +224,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_processlist'
            SELECT /* Sleeping process */ sleep(5)
             |
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+```
 
 You can see that stats_mysql_processlist is identical to the "show full processlist" command and can be used alternatively.
 
