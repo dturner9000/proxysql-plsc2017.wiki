@@ -69,14 +69,16 @@ What do you notice about the output? We can see that the user is plam_rewrite, t
 
 Next, look at the processlist output for the master
 ```
-
-
-
-Take a look at processlist on the master
-```
 root@0564f5bf969a:~# master -e 'show processlist'
-<OUTPUT TOO LARGE>
-```
++------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+
+| Id   | User         | Host             | db   | Command     | Time | State                                                         | Info             | Rows_sent | Rows_examined |
++------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+
+|    5 | repl         | 172.18.0.7:54067 | NULL | Binlog Dump | 7298 | Master has sent all binlog to slave; waiting for more updates | NULL             |         0 |             0 |
+|   14 | proxysql     | 172.18.0.3:36017 | NULL | Sleep       |    1 |                                                               | NULL             |         0 |             0 |
+|  968 | plam_rewrite | 172.18.0.3:39848 | plam | Sleep       |    3 |                                                               | NULL             |         0 |             0 |
+| 1196 | proxysql     | 172.18.0.3:40835 | NULL | Sleep       |    1 |                                                               | NULL             |         1 |          1080 |
+| 3661 | root         | 172.18.0.2:51622 | NULL | Query       |    0 | starting                                                      | show processlist |         0 |             0 |
++------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+```
 
 Where is your query? Why aren't you seeing the query on the master. 
 
