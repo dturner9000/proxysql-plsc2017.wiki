@@ -97,9 +97,23 @@ root@0564f5bf969a:~# slave -e 'show processlist'
 +------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
 ```
 
-So proxysql has redirected the query to the slave. Why? Look at the show processlist output from above for the proxy-admin connection. Specifically the hostgroup.
+So proxysql has redirected the query to the slave. Why?
 
-Now let's take a look at some of ProxySQL's main tables
+ProxySQL offers more details with "show full processlist". Take a look. 
+IMPORTANT: Update this with same info as above since it was queried at a later time.
+```
+mysql -u admin -padmin -h proxysql -P6032  -e 'show full processlist'
+Warning: Using a password on the command line interface can be insecure.
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
+| ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                      |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
+| 2        | 899       | plam_rewrite | plam | 172.18.0.2 | 34388    | 2         | 172.18.0.3 | 38441      | slave    | 3306     | Query   | 78275   | SELECT /* Sleeping process */ sleep(3600) |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
+```
+
+The additional information is very useful. Not only do we see the srv_host being connected to but the hostgroup. Now why is the slave being connected to?
+
+We can find the answer via ProxySQL's main tables
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'show tables'
