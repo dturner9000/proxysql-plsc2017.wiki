@@ -78,17 +78,103 @@ root@0564f5bf969a:~# master -e 'show processlist'
 |  968 | plam_rewrite | 172.18.0.3:39848 | plam | Sleep       |    3 |                                                               | NULL             |         0 |             0 |
 | 1196 | proxysql     | 172.18.0.3:40835 | NULL | Sleep       |    1 |                                                               | NULL             |         1 |          1080 |
 | 3661 | root         | 172.18.0.2:51622 | NULL | Query       |    0 | starting                                                      | show processlist |         0 |             0 |
-+------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+```
++------+--------------+------------------+------+-------------+------+---------------------------------------------------------------+------------------+-----------+---------------+
+```
 
 Where is your query? Why aren't you seeing the query on the master. 
 
 Try checking the slave
 ```
 root@0564f5bf969a:~# slave -e 'show processlist'
++------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
+| Id   | User         | Host             | db   | Command | Time | State                                                  | Info                                      | Rows_sent | Rows_examined |
++------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
+|    6 | system user  |                  | NULL | Connect | 7397 | Waiting for master to send event                       | NULL                                      |         0 |             0 |
+|    7 | system user  |                  | NULL | Connect | 7382 | Slave has read all relay log; waiting for more updates | NULL                                      |         0 |             0 |
+|    8 | proxysql     | 172.18.0.3:36738 | NULL | Sleep   |    0 |                                                        | NULL                                      |         0 |             0 |
+|  433 | plam_rewrite | 172.18.0.3:38441 | plam | Query   | 1079 | User sleep                                             | SELECT /* Sleeping process */ sleep(3600) |         0 |             0 |
+| 3702 | root         | 172.18.0.2:48810 | NULL | Query   |    0 | starting                                               | show processlist                          |         0 |             0 |
++------+--------------+------------------+------+---------+------+--------------------------------------------------------+-------------------------------------------+-----------+---------------+
+```
+
+So proxysql has redirected the query to the slave. Why? Look at the show processlist output from above for the proxy-admin connection. Specifically the hostgroup.
+
+Now let's take a look at some of ProxySQL's main tables
 
 ```
-So proxysql has redirected the query to the slave. Why?
+root@0564f5bf969a:~# proxy-admin -e 'show tables'
++--------------------------------------+
+| tables                               |
++--------------------------------------+
+| global_variables                     |
+| mysql_collations                     |
+| mysql_query_rules                    |
+| mysql_replication_hostgroups         |
+| mysql_servers                        |
+| mysql_users                          |
+| runtime_global_variables             |
+| runtime_mysql_query_rules            |
+| runtime_mysql_replication_hostgroups |
+| runtime_mysql_servers                |
+| runtime_mysql_users                  |
+| runtime_scheduler                    |
+| scheduler                            |
++--------------------------------------+
+```
 
+Mysql_replication_hostgroups looks promising. 
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_replication_hostgroups'
++------------------+------------------+---------+
+| writer_hostgroup | reader_hostgroup | comment |
++------------------+------------------+---------+
+| 1                | 2                |         |
++------------------+------------------+---------+
+```
+
+mysql_servers looks promising as well.
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_servers'
++--------------+----------+------+--------+--------+-------------+-----------------+---------------------+---------+----------------+---------+
+| hostgroup_id | hostname | port | status | weight | compression | max_connections | max_replication_lag | use_ssl | max_latency_ms | comment |
++--------------+----------+------+--------+--------+-------------+-----------------+---------------------+---------+----------------+---------+
+| 1            | master   | 3306 | ONLINE | 1      | 0           | 1000            | 0                   | 0       | 0              |         |
+| 2            | slave    | 3306 | ONLINE | 1      | 0           | 1000            | 0                   | 0       | 0              |         |
+| 3            | mysqla   | 3306 | ONLINE | 1      | 0           | 1000            | 0                   | 0       | 0              |         |
+| 4            | mysqlb   | 3306 | ONLINE | 1      | 0           | 1000            | 0                   | 0       | 0              |         |
++--------------+----------+------+--------+--------+-------------+-----------------+---------------------+---------+----------------+---------+
+
+```
+
+Go ahead and kill the query via the proxy-admin connection
+
+```
+
+```
+
+Now that we have gotten more comfortable with the topology and the tools let's look at the stats tables.
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'show tables from stats'
++--------------------------------+
+| tables                         |
++--------------------------------+
+| global_variables               |
+| stats_mysql_commands_counters  |
+| stats_mysql_connection_pool    |
+| stats_mysql_global             |
+| stats_mysql_processlist        |
+| stats_mysql_query_digest       |
+| stats_mysql_query_digest_reset |
+| stats_mysql_query_rules        |
++--------------------------------+
+```
+
+Rather than read off the list of tables, columns, and their definitions we will look at queries and their impact on the statistics. This will not only give you a better idea of what's available but hands on experience.
+
+In terminal 2 let's see what metrics have been collected for the query you kicked off earlier.
 
 
 
