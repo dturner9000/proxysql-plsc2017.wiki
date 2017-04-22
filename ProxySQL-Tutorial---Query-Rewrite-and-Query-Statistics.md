@@ -201,16 +201,177 @@ In [terminal 1] kick of the problem1.py script and look at the various metrics.
 problem1.py
 ```
 
-In [terminal 2] run the following commands
+In [terminal 2] run the following commands (TALK W RENE ABOUT WHY THIS QUERY WENT TO THE MASTER INSTEAD OF THE SLAVE)
 ```
 root@0564f5bf969a:~# proxy-admin  -e 'show full processlist'
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
 | ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                                           |
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
-| 0        | 947       | plam_rewrite | plam | 172.18.0.2 | 59508    | 1         | 172.18.0.3 | 39848      | master   | 3306     | Query   | 4442    |
+| 3        | 977       | plam_rewrite | plam | 172.18.0.2 | 59874    | 1         | 172.18.0.3 | 39848      | master   | 3306     | Query   | 2066    |
            SELECT /* Sleeping process */ sleep(5)
             |
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+
+You can see that the problem script is running something similar to the query run earlier but for a shorter duration.
+
+Next look at the stats tables.
+
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_processlist'
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+| ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                                           |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+| 2        | 1013      | plam_rewrite | plam | 172.18.0.2 | 60318    | 1         | 172.18.0.3 | 39848      | master   | 3306     | Query   | 300     |
+           SELECT /* Sleeping process */ sleep(5)
+            |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+
+You can see that stats_mysql_processlist is identical to the "show full processlist" command and can be used alternatively.
+
+Next browse the stats_mysql_connection_pool table. In this case we've wrapped it in a while loop to see the change in activity.
+```
+root@0564f5bf969a:~# while true; do proxy-admin -e 'select * from stats_mysql_connection_pool'; date;sleep 5;done
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+| hostgroup | srv_host | srv_port | status | ConnUsed | ConnFree | ConnOK | ConnERR | Queries | Bytes_data_sent | Bytes_data_recv | Latency_us |
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+| 1         | master   | 3306     | ONLINE | 1        | 0        | 1      | 0       | 837     | 51894           | 5016            | 117        |
+| 2         | slave    | 3306     | ONLINE | 0        | 0        | 3      | 0       | 7       | 261             | 8219            | 68         |
+| 3         | mysqla   | 3306     | ONLINE | 0        | 0        | 0      | 0       | 0       | 0               | 0               | 74         |
+| 4         | mysqlb   | 3306     | ONLINE | 0        | 0        | 0      | 0       | 0       | 0               | 0               | 68         |
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+Sat Apr 22 20:34:00 UTC 2017
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+| hostgroup | srv_host | srv_port | status | ConnUsed | ConnFree | ConnOK | ConnERR | Queries | Bytes_data_sent | Bytes_data_recv | Latency_us |
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+| 1         | master   | 3306     | ONLINE | 1        | 0        | 1      | 0       | 838     | 51956           | 5022            | 125        |
+| 2         | slave    | 3306     | ONLINE | 0        | 0        | 3      | 0       | 7       | 261             | 8219            | 71         |
+| 3         | mysqla   | 3306     | ONLINE | 0        | 0        | 0      | 0       | 0       | 0               | 0               | 80         |
+| 4         | mysqlb   | 3306     | ONLINE | 0        | 0        | 0      | 0       | 0       | 0               | 0               | 74         |
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+Sat Apr 22 20:34:05 UTC 2017
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+| hostgroup | srv_host | srv_port | status | ConnUsed | ConnFree | ConnOK | ConnERR | Queries | Bytes_data_sent | Bytes_data_recv | Latency_us |
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+| 1         | master   | 3306     | ONLINE | 0        | 1        | 1      | 0       | 838     | 51956           | 5028            | 124        |
+| 2         | slave    | 3306     | ONLINE | 0        | 0        | 3      | 0       | 7       | 261             | 8219            | 69         |
+| 3         | mysqla   | 3306     | ONLINE | 0        | 0        | 0      | 0       | 0       | 0               | 0               | 74         |
+| 4         | mysqlb   | 3306     | ONLINE | 0        | 0        | 0      | 0       | 0       | 0               | 0               | 73         |
++-----------+----------+----------+--------+----------+----------+--------+---------+---------+-----------------+-----------------+------------+
+Sat Apr 22 20:34:10 UTC 2017
+```
+The above info is valuable in understanding what the proxy is connecting to and what has happened over the past. Repeatedly querying this data can give you an idea of metric changes but it is highly recommended to track these in a tool like Percona Monitoring and Management. It has built in exporters and graphs to present the data in such a way that short and long term trends can be identified rapidly. Looking at varying time windows often help identify changes to production that are the source of the issue.
+
+Another great source of data which is similar to "show global status" in MySQL comes from the stats_mysql_global table.
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_global'
++------------------------------+----------------+
+| Variable_Name                | Variable_Value |
++------------------------------+----------------+
+| ProxySQL_Uptime              | 25092          |
+| Active_Transactions          | 0              |
+| Client_Connections_aborted   | 0              |
+| Client_Connections_connected | 1              |
+| Client_Connections_created   | 981            |
+| Server_Connections_aborted   | 0              |
+| Server_Connections_connected | 1              |
+| Server_Connections_created   | 4              |
+| Client_Connections_non_idle  | 1              |
+| Queries_backends_bytes_recv  | 14057          |
+| Queries_backends_bytes_sent  | 60649          |
+| Query_Processor_time_nsec    | 8846652        |
+| Backend_query_time_nsec      | 72970693       |
+| mysql_backend_buffers_bytes  | 70912          |
+| mysql_frontend_buffers_bytes | 65536          |
+| mysql_session_internal_bytes | 22200          |
+| Com_autocommit               | 975            |
+| Com_autocommit_filtered      | 975            |
+| Com_commit                   | 0              |
+| Com_commit_filtered          | 0              |
+| Com_rollback                 | 0              |
+| Com_rollback_filtered        | 0              |
+| Com_stmt_prepare             | 0              |
+| Com_stmt_execute             | 0              |
+| Com_stmt_close               | 0              |
+| Questions                    | 1962           |
+| Slow_queries                 | 975            |
+| Servers_table_version        | 6              |
+| MySQL_Thread_Workers         | 4              |
+| MySQL_Monitor_Workers        | 8              |
+| ConnPool_get_conn_immediate  | 0              |
+| ConnPool_get_conn_success    | 981            |
+| ConnPool_get_conn_failure    | 0              |
+| SQLite3_memory_bytes         | 1189792        |
+| ConnPool_memory_bytes        | 592            |
+| Stmt_Active_Total            | 0              |
+| Stmt_Active_Unique           | 0              |
+| Stmt_Max_Stmt_id             | 0              |
+| Query_Cache_Memory_bytes     | 0              |
+| Query_Cache_count_GET        | 0              |
+| Query_Cache_count_GET_OK     | 0              |
+| Query_Cache_count_SET        | 0              |
+| Query_Cache_bytes_IN         | 0              |
+| Query_Cache_bytes_OUT        | 0              |
+| Query_Cache_Purged           | 0              |
+| Query_Cache_Entries          | 0              |
++------------------------------+----------------+
+
+# Consolidated view
+root@0564f5bf969a:~# proxy-admin -e "select * from stats_mysql_global" |awk '{if ($2 > 0) print }'
+Variable_Name	Variable_Value
+ProxySQL_Uptime	26254
+Client_Connections_created	1174
+Server_Connections_connected	1
+Server_Connections_created	4
+Queries_backends_bytes_recv	15221
+Queries_backends_bytes_sent	72615
+Query_Processor_time_nsec	10512368
+Backend_query_time_nsec	83897417
+mysql_session_internal_bytes	20216
+Com_autocommit	1168
+Com_autocommit_filtered	1168
+Questions	2348
+Slow_queries	1169
+Servers_table_version	6
+MySQL_Thread_Workers	4
+MySQL_Monitor_Workers	8
+ConnPool_get_conn_success	1174
+SQLite3_memory_bytes	1195968
+ConnPool_memory_bytes	71768
+
+```
+
+
+
+The stats_mysql_query_digest is another helpful table
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
++-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
+| hostgroup | schemaname | username     | digest             | digest_text                       | count_star | first_seen | last_seen  | sum_time   | min_time | max_time   |
++-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
+| 2         | plam       | plam_rewrite | 0x65496B34FF40E16A | SELECT sleep(?)                   | 2          | 1492875235 | 1492878944 | 3605000798 | 5000408  | 3600000390 |
+| 1         | plam       | plam_rewrite | 0x65496B34FF40E16A | SELECT sleep(?)                   | 899        | 1492870951 | 1492893616 | 4495359403 | 5000261  | 5006198    |
+| 1         | plam       | plam_rewrite | 0x2FB86F938EF30630 | set autocommit=?                  | 900        | 1492869983 | 1492893611 | 0          | 0        | 0          |
+| 2         | plam       | plam_rewrite | 0x741EE12486A7660A | select count(*) from sakila.actor | 1          | 1492869887 | 1492869887 | 1079       | 1079     | 1079       |
+| 2         | plam       | plam_rewrite | 0x93303100C01E1964 | select * from sakila.actor        | 1          | 1492869983 | 1492869983 | 525        | 525      | 525        |
+| 1         | plam       | plam_rewrite | 0x226CD90D52A2BA0B | select @@version_comment limit ?  | 6          | 1492869887 | 1492881580 | 0          | 0        | 0          |
++-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
+# Note some delay between second run
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
++-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
+| hostgroup | schemaname | username     | digest             | digest_text                       | count_star | first_seen | last_seen  | sum_time   | min_time | max_time   |
++-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
+| 2         | plam       | plam_rewrite | 0x65496B34FF40E16A | SELECT sleep(?)                   | 2          | 1492875235 | 1492878944 | 3605000798 | 5000408  | 3600000390 |
+| 1         | plam       | plam_rewrite | 0x65496B34FF40E16A | SELECT sleep(?)                   | 924        | 1492870951 | 1492893766 | 4620369312 | 5000261  | 5006198    |
+| 1         | plam       | plam_rewrite | 0x2FB86F938EF30630 | set autocommit=?                  | 926        | 1492869983 | 1492893767 | 0          | 0        | 0          |
+| 2         | plam       | plam_rewrite | 0x741EE12486A7660A | select count(*) from sakila.actor | 1          | 1492869887 | 1492869887 | 1079       | 1079     | 1079       |
+| 2         | plam       | plam_rewrite | 0x93303100C01E1964 | select * from sakila.actor        | 1          | 1492869983 | 1492869983 | 525        | 525      | 525        |
+| 1         | plam       | plam_rewrite | 0x226CD90D52A2BA0B | select @@version_comment limit ?  | 6          | 1492869887 | 1492881580 | 0          | 0        | 0          |
++-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
+```
+
+The count_star data above shows that a "SELECT sleep(?)" ran 2 times agains hostgroup 2, which is the slave and hundreds of times against hostgroup 1, the master. The second output of the same query shows that count_star continues to increase as well as sum_time.
+
+See the digest and digest_text columns. We will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL.
+
 
 
 
