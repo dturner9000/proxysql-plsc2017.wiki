@@ -29,8 +29,8 @@ slave
 ```
 The above command lists all of the ProxySQL and MySQL containers we will use in the tutorial. They are actually aliases for mysql client connections to the corresponding container. Note: proxy-admin and proxy-sql share the same container, proxysql, but have different levels of access. See below.
 
-  - proxy-admin: admin interface for proxysql
-  - proxy-sql: SQL client interface of proxysql
+  - proxy-admin: admin interface to proxysql
+  - proxy-sql: SQL client/app interface to proxysql
   - master: Master container for the rewrite and failover demonstrations
   - slave: Slave container for the rewrite and failover demonstrations
   - mysqla: MySQL 5.6 container for the mirror demonstration
