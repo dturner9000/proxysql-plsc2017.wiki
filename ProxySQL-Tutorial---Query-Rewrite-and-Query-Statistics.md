@@ -163,8 +163,15 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_servers'
 ```
 
 Go ahead and kill the query via the proxy-admin connection
-
 ```
+root@0564f5bf969a:~# proxy-admin  -e 'show processlist' |grep -e plam_rewrite -e SELECT -e 3600 |awk '{print "kill connection " $1 ";"}' |proxy-admin -vvv
+--------------
+kill connection 915
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+Bye
 
 ```
 
