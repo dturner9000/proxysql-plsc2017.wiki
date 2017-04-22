@@ -16,7 +16,7 @@ Open at least 2 terminals and log into the mgr container in each. These are wher
 docker exec -it mgr bash
 ```
 
-In the first terminal let's get familiar with the environment. Run the hostlist command
+In [terminal 1] let's get familiar with the environment. Run the hostlist command
 ```
 root@0564f5bf969a:~# hostlist
 master
@@ -49,13 +49,13 @@ proxy-sql -> master
 
 Let's see how a connection from the proxy to the master and slave looks via the mysql client aliases.
 
-In terminal 1 execute a long running select using the proxy sql client. 
+In [terminal 1] execute a long running select using the proxy sql client. 
 
 ``` 
 proxy-sql -c -e 'SELECT /* Sleeping process */ sleep(3600)'
 ```
 
-In terminal 2 take a look at the processlist via the proxy. This requires the proxy-admin connection.
+In [terminal 2] take a look at the processlist via the proxy. This requires the proxy-admin connection.
 ```
 root@0564f5bf969a:~# proxy-admin -e 'show processlist'
 +-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
@@ -194,7 +194,8 @@ root@0564f5bf969a:~# proxy-admin -e 'show tables from stats'
 
 Rather than read off the list of tables, columns, and their definitions we will look at queries and their impact on the statistics. This will not only give you a better idea of what's available but hands on experience.
 
-In terminal 2 let's see what metrics have been collected for the query you kicked off earlier.
+
+In [terminal 2] let's see what metrics have been collected for the query you kicked off earlier.
 
 
 
@@ -213,7 +214,7 @@ proxy-admin -e 'show processlist'
 
 ### Problem and Solution Section
 
-In terminal 1 run the problem1.py script
+In [terminal 1] run the problem1.py script
 ```
 problem1.py
 ```
