@@ -37,22 +37,59 @@ The above command lists all of the ProxySQL and MySQL containers we will use in 
   - mysqlb: MySQL 5.7 container for the mirror demonstration"
 
 
-The topology that we are primarily be interested in is 
+The topology that we are primarily interested in is 
 
 ```
-proxysql [ Includes admin and client interface ] -> master
-                                            \         |
-                                             \        |
-                                              \       V
-                                               \ -> slave
+proxy-sql -> master
+     \         |
+      \        |
+       \       V
+        \ -> slave
 ```
 
-First master
+Let's see how a connection from the proxy to the master and slave looks via the mysql client aliases.
+
+In terminal 1 execute a long running select using the proxy sql client. 
+
 ``` 
-master -e 'show processlist'
+proxy-sql -c -e 'SELECT /* Sleeping process */ sleep(3600)'
 ```
 
-Next slave
+In terminal 2 take a look at the processlist via the proxy. This requires the proxy-admin connection.
+```
+root@0564f5bf969a:~# proxy-admin -e 'show processlist'
++-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
+| SessionID | user         | db   | hostgroup | command | time_ms | info                                      |
++-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
+| 871       | plam_rewrite | plam | 2         | Query   | 172703  | SELECT /* Sleeping process */ sleep(3600) |
++-----------+--------------+------+-----------+---------+---------+-------------------------------------------+
+```
+
+What do you notice about the output? We can see that the user is plam_rewrite, the current db is plam, the duration of the query via time_ms, and the query itself.
+
+Next, look at the processlist output for the master
+```
+
+
+
+Take a look at processlist on the master
+```
+root@0564f5bf969a:~# master -e 'show processlist'
+<OUTPUT TOO LARGE>
+```
+
+Where is your query? Why aren't you seeing the query on the master. 
+
+Try checking the slave
+```
+root@0564f5bf969a:~# slave -e 'show processlist'
+
+```
+So proxysql has redirected the query to the slave. Why?
+
+
+
+
 ```
 slave -e 'show slave status\G'
 ```
