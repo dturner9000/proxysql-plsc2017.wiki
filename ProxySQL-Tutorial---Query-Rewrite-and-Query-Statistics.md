@@ -195,44 +195,22 @@ root@0564f5bf969a:~# proxy-admin -e 'show tables from stats'
 Rather than read off the list of tables, columns, and their definitions we will look at queries and their impact on the statistics. This will not only give you a better idea of what's available but hands on experience.
 
 
-In [terminal 2] let's see what metrics have been collected for the query you kicked off earlier.
+In [terminal 1] kick of the problem1.py script and look at the various metrics.
 
-
-
-```
-slave -e 'show slave status\G'
-```
-
-Now let's try the proxysql admin container
-```
-proxy-admin -e 'show processlist'
-
-```
-
-
-
-
-### Problem and Solution Section
-
-In [terminal 1] run the problem1.py script
 ```
 problem1.py
 ```
 
-In the second terminal list our hosts. 
+In [terminal 2] run the following commands
 ```
-hostlist
-```
-
-The above are actually aliases the use the mysql client to connect to the coresponding databases. Try them out. Show processlist on the master database
-```
-master -e 'show processlist'
-```
-
-Do the same on the admin proxy container
-```
-proxy-admin -e 'show processlist'
-```
+root@0564f5bf969a:~# proxy-admin  -e 'show full processlist'
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+| ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                                           |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+| 0        | 947       | plam_rewrite | plam | 172.18.0.2 | 59508    | 1         | 172.18.0.3 | 39848      | master   | 3306     | Query   | 4442    |
+           SELECT /* Sleeping process */ sleep(5)
+            |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
 
 
 
