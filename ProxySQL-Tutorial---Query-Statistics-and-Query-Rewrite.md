@@ -455,7 +455,7 @@ The result appears to be what we expected. We know that the query runs every 5s 
 2017-04-23 17:47:36
 ```
 
-Apparently not. Let's check if the query rule is matching as expected.
+Apparently not. Let's check if the query rule is matching as expected. (possibly bug in proxysql) - Ovais
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules'
@@ -468,7 +468,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules'
 +---------+------+
 ```
 
-That's interesting. We don't even see rule_id 101, which is the rule we specifically set it to in the insert statement. Let's look at the in memory mysql_query_rules table, runtime_mysql_query_rules.
+That's interesting. We don't even see rule_id 101, which is the rule we specifically set it to in the insert statement. Let's look at the in memory version of the table called runtime_mysql_query_rules.
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select * from runtime_mysql_query_rules'
@@ -526,7 +526,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_processlist'
 
 ```
 
-Last, break the query which will cause the script in [terminal 1] to exit.
+Last, for fun break the query which will cause the script in [terminal 1] to exit.
 
 In [terminal 2]
 ```
