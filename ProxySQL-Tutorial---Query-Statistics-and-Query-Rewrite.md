@@ -3,6 +3,7 @@
 
 This tutorial will take you through a series of problems to help you get a hands on familiarity with the Query Rewrite and Query Statistics tables.
 
+### The Environment
 
 Log into your host and run the run_proxy.sh script
 ```
@@ -46,6 +47,8 @@ proxy-sql -> master
        \       V
         \ -> slave
 ```
+
+### Discovering Queries via the Stats Tables
 
 Let's see how a connection from the proxy to the master and slave looks via the mysql client aliases.
 
