@@ -492,6 +492,65 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from runtime_mysql_query_rules'
 +---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+----------------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
 ```
 
+Now that we've confirmed the rule is actually loaded let's check the stats
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules'
++---------+------+
+| rule_id | hits |
++---------+------+
+| 1       | 0    |
+| 2       | 0    |
+| 3       | 0    |
+| 101     | 265  |
++---------+------+
+
+```
+
+We can see the rule is matching. Now let's see the modified query. Since it's sleeping less you may have to "show processlist" a couple times to see it.
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_processlist'
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+| ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                                           |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+| 1        | 43671     | plam_rewrite | plam | 172.18.0.2 | 35537    | 1         | 172.18.0.3 | 41243      | master   | 3306     | Query   | 572     |
+           SELECT /* Sleeping process */ sleep(1)
+            |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+
+```
+
+Last, break the query which will cause the script in [terminal 1] to exit.
+
+In [terminal 2]
+```
+root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "DELETE FROM mysql_query_rules WHERE rule_id=101"
+
+root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) sleep\((\d+)\)', '\1 XXXXX(1)')"
+
+root@0564f5bf969a:~# proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
+root@0564f5bf969a:~# proxy-admin -e 'SAVE MYSQL QUERY RULES TO DISK'
+
+```
+
+Confirm exit in [terminal 1]
+```
+2017-04-23 18:17:31
+2017-04-23 18:17:33
+2017-04-23 18:17:35
+Traceback (most recent call last):
+  File "./problem1.py", line 14, in <module>
+    run_sql(stmt, output=None)
+  File "/usr/local/scripts/mysql_common.py", line 53, in run_sql
+    cur.execute(stmt)
+  File "/usr/lib/python2.7/dist-packages/MySQLdb/cursors.py", line 174, in execute
+    self.errorhandler(self, exc, value)
+  File "/usr/lib/python2.7/dist-packages/MySQLdb/connections.py", line 36, in defaulterrorhandler
+    raise errorclass, errorvalue
+_mysql_exceptions.OperationalError: (1305, 'FUNCTION plam.XXXXX does not exist')
+```
+
 
 
 
