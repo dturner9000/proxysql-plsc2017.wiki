@@ -373,6 +373,26 @@ The count_star data above shows that a "SELECT sleep(?)" ran 2 times agains host
 
 See the digest and digest_text columns. We will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL.
 
+In this case there is nothing to improve in performance, though we could lengthen the time the select sleeps. Instead, we'll show that we can break the query. You may do this unintentionally in the future so hopefully this will help you deal with that in that in the future.
+
+In [terminal 2] 
+
+Try the following
+```
+root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist' | perl -pe 's/(SELECT.* )sleep\((\d+)\)/\1\2/'
+\n           SELECT /* Sleeping process */ 5\n
+```
+
+The above changes nothing, but what it does do is show a quick way of testing your query rewrites. In the past I was repeatedly loading rules, checking stats_mysql_query_digest, and other tables. Now I can eliminate that back and forth and check on the command line prior to loading it as a rule.
+
+Before actually changing the query note two things that are must haves for query rewrite: Capture Groups and Backreferences. Capture groups capture the text matched by the regex inside them into a numbered group that can be reused with a numbered backreference. The backreference allows you to either omit or rewrite a section of matched text. 
+
+Let's look at that below
+
+```
+
+```
+
 
 
 
