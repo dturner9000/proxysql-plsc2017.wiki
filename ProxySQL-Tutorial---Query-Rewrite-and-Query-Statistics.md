@@ -371,7 +371,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
 
 The count_star data above shows that a "SELECT sleep(?)" ran 2 times agains hostgroup 2, which is the slave and hundreds of times against hostgroup 1, the master. The second output of the same query shows that count_star continues to increase as well as sum_time.
 
-See the digest and digest_text columns. We will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL.
+See the digest and digest_text columns. We will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL. See https://github.com/google/re2/wiki/Syntax to better understand the regex ProxySQL uses.
 
 In [terminal 2] 
 
