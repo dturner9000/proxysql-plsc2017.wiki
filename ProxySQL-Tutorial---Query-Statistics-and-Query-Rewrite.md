@@ -48,7 +48,7 @@ proxy-sql -> master
         \ -> slave
 ```
 
-### Discovering Queries via the Stats Tables
+### Examining query info via the Stats Tables
 
 Let's see how a connection from the proxy to the master and slave looks via the mysql client aliases.
 
