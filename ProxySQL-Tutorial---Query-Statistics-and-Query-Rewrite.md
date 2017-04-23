@@ -177,6 +177,8 @@ Query OK, 0 rows affected (0.00 sec)
 Bye
 ```
 
+### Diving deeper into the Stats Tables
+
 Now that we have gotten more comfortable with the topology and the tools let's look at the stats tables.
 
 ```
@@ -204,7 +206,7 @@ In [terminal 1] kick of the problem1.py script and look at the various metrics.
 problem1.py
 ```
 
-In [terminal 2] run the following commands (TALK W RENE ABOUT WHY THIS QUERY WENT TO THE MASTER INSTEAD OF THE SLAVE)
+In [terminal 2] run the following commands.
 ```
 root@0564f5bf969a:~# proxy-admin  -e 'show full processlist'
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
@@ -343,9 +345,8 @@ ConnPool_memory_bytes	71768
 
 ```
 
+The stats_mysql_query_digest is another helpful table. You may want to consider disabling performance_schema's query digest collection and use this table instead to offload performance hit to the proxies.
 
-
-The stats_mysql_query_digest is another helpful table
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
 +-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
@@ -376,11 +377,12 @@ The count_star data above shows that a "SELECT sleep(?)" ran 2 times agains host
 
 ### Query Rewrite
 
-See the digest and digest_text columns above. Later we will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL. See https://github.com/google/re2/wiki/Syntax to better understand the regex ProxySQL uses.
+See the digest and digest_text columns above. Later we will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL. ProxySQL uses Google's re2 regex engine. See https://github.com/google/re2/wiki/Syntax for reference.
 
 In [terminal 2] 
 
-First show processlist to get the SQL that you want to rewrite. Then pass the output of the same query 
+First show processlist to get the SQL that you want to rewrite. Then pass the output of the same query to perl.
+(See if there is an re2 compliant tool to use instead of perl. Check if re2 is pcre compliant)
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select info from stats_mysql_processlist where info like "%Sleeping process%"'
 +----------------------------------------------------------------+
@@ -396,11 +398,11 @@ root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist 
 ```
 
 
-The above pipeline changes nothing yet, but is meant to show a quick way of testing your query rewrites. In the past I was repeatedly loading rules, checking stats_mysql_query_digest, and other tables. Now I can eliminate the back and forth and check on the command line prior to loading it as a rule. Keep in mind ProxySQL uses a different 
+The above pipeline changes nothing yet, but is meant to show a quick way of testing your query rewrites. In the past I was repeatedly loading rules, checking stats_mysql_query_digest, and other tables. Now I can eliminate the back and forth and check on the command line prior to loading it as a rule. Keep in mind ProxySQL uses a different regex engine than perl. So, you'll still need to validate the rewrite in ProxySQL before loading the rules into memory.
 
 Before actually changing the query note two things that are must haves for query rewrite: Capture Groups and Backreferences. Capture groups capture the text matched by the regex inside them into a numbered group that can be reused with a numbered backreference. The backreference allows you to either omit or rewrite a section of matched text. 
 
-In [terminal 2] run the query again but replace \2 with the "sleep(1)". \2 is a backreference for the text captured with (sleep\(\d+\)). This will reduce the sleep time from 5 to 1. We are doing this to increase the frequency of the query so we can more quickly see the result of our changes.
+In [terminal 2] run the query again but replace \2 with the "sleep(1)". \2 is a backreference for the text captured with (sleep\(\d+\)). This will reduce the sleep time from 5 to 1. We are doing this to increase the frequency of the query so we can more quickly see the affect on the stats tables.
 ```
 root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"' | perl -pe 's/(SELECT .*) (sleep\(\d+\))/\1 sleep(1)/'
 \n           SELECT /* Sleeping process */ sleep(1)\n
@@ -408,8 +410,8 @@ root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist 
 
 Now the rewrite needs to be modified slightly, loaded into the proxy, and verified.
 ```
-root@0564f5bf969a:/usr/local/scripts# stmt="INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) sleep\((\d+)\)', '\1 sleep(1)')"
-root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "${stmt}"
+
+root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) sleep\((\d+)\)', '\1 sleep(1)')"
 
 root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_query_rules where rule_id=101\G'
 *************************** 1. row ***************************
