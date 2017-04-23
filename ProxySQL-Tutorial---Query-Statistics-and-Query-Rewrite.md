@@ -165,7 +165,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_servers'
 
 ```
 
-Go ahead and kill the query via the proxy-admin connection
+Like MySQL you can use the information from the Stats table to identify and kill the connection via the proxy-admin. Let's kill the query now so we can move on to the next lesson.
 ```
 root@0564f5bf969a:~# proxy-admin  -e 'show processlist' |grep -e plam_rewrite -e SELECT -e 3600 |awk '{print "kill connection " $1 ";"}' |proxy-admin -vvv
 --------------
