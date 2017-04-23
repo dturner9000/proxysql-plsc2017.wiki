@@ -371,7 +371,9 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
 
 The count_star data above shows that a "SELECT sleep(?)" ran 2 times agains hostgroup 2, which is the slave and hundreds of times against hostgroup 1, the master. The second output of the same query shows that count_star continues to increase as well as sum_time.
 
-See the digest and digest_text columns. We will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL. See https://github.com/google/re2/wiki/Syntax to better understand the regex ProxySQL uses.
+### Query Rewrite
+
+See the digest and digest_text columns above. Later we will use one to match and then rewrite the queries. This is one of the most powerful features of ProxySQL. See https://github.com/google/re2/wiki/Syntax to better understand the regex ProxySQL uses.
 
 In [terminal 2] 
 
@@ -386,34 +388,27 @@ root@0564f5bf969a:~# proxy-admin -e 'select info from stats_mysql_processlist wh
             |
 +----------------------------------------------------------------+
 
-root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"' | perl -pe 's/(SELECT.* sleep\()(\d+)(\))/${1}${2}${3}/'
-\n           SELECT /* Sleeping process */ sleep(5)\n
+root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"' | perl -pe 's/(SELECT .*) (sleep\(\d+\))/\1 \2/'
+\n           SELECT /* Sleeping process */ sleep(1)\n
 ```
 
 
-The above pipeline changes nothing yet, but is meant to show a quick way of testing your query rewrites. In the past I was repeatedly loading rules, checking stats_mysql_query_digest, and other tables. Now I can eliminate the back and forth and check on the command line prior to loading it as a rule.
+The above pipeline changes nothing yet, but is meant to show a quick way of testing your query rewrites. In the past I was repeatedly loading rules, checking stats_mysql_query_digest, and other tables. Now I can eliminate the back and forth and check on the command line prior to loading it as a rule. Keep in mind ProxySQL uses a different 
 
 Before actually changing the query note two things that are must haves for query rewrite: Capture Groups and Backreferences. Capture groups capture the text matched by the regex inside them into a numbered group that can be reused with a numbered backreference. The backreference allows you to either omit or rewrite a section of matched text. 
 
-In [terminal 2] run the query again but replace ${2} with the literal 1. ${2} is a backreference for the text captured with (\d+). This will reduce the sleep time from 5 to 1. We are doing this to increase the frequency of the query so we can more quickly see the result of our changes.
+In [terminal 2] run the query again but replace \2 with the "sleep(1)". \2 is a backreference for the text captured with (sleep\(\d+\)). This will reduce the sleep time from 5 to 1. We are doing this to increase the frequency of the query so we can more quickly see the result of our changes.
 ```
-root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"' | perl -pe 's/(SELECT.* sleep\()(\d+)(\))/${1}1${3}/'
+root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"' | perl -pe 's/(SELECT .*) (sleep\(\d+\))/\1 sleep(1)/'
 \n           SELECT /* Sleeping process */ sleep(1)\n
-
 ```
 
-
-
+Now the rewrite needs to be modified slightly, loaded into the proxy, and verified.
 ```
-root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules; select * from mysql_query_rules where rule_id=101\G'; master information_schema -e 'select * from processlist where user="plam_rewrite"'
-+---------+------+
-| rule_id | hits |
-+---------+------+
-| 1       | 0    |
-| 2       | 0    |
-| 3       | 0    |
-| 101     | 377  |
-+---------+------+
+root@0564f5bf969a:/usr/local/scripts# stmt="INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) sleep\((\d+)\)', '\1 sleep(1)')"
+root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "${stmt}"
+
+root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_query_rules where rule_id=101\G'
 *************************** 1. row ***************************
               rule_id: 101
                active: 1
@@ -425,10 +420,10 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules; sele
            proxy_port: NULL
                digest: NULL
          match_digest: NULL
-        match_pattern: SELECT .* sleep\((\d+)\)
+        match_pattern: (SELECT .*) sleep\((\d+)\)
  negate_match_pattern: 0
               flagOUT: NULL
-      replace_pattern: SELECT /* Sleeping process \1 */ sleep(1)
+      replace_pattern: \1 sleep(1)
 destination_hostgroup: NULL
             cache_ttl: NULL
             reconnect: NULL
@@ -441,12 +436,62 @@ destination_hostgroup: NULL
                   log: NULL
                 apply: 0
               comment: NULL
-+-------+--------------+------------------+------+---------+------+------------+------------------------------------------+---------+-----------+---------------+
-| ID    | USER         | HOST             | DB   | COMMAND | TIME | STATE      | INFO                                     | TIME_MS | ROWS_SENT | ROWS_EXAMINED |
-+-------+--------------+------------------+------+---------+------+------------+------------------------------------------+---------+-----------+---------------+
-| 57594 | plam_rewrite | 172.18.0.3:41243 | plam | Query   |    1 | User sleep | SELECT /* Sleeping process 5 */ sleep(1) |     550 |         0 |             0 |
-+-------+--------------+------------------+------+---------+------+------------+------------------------------------------+---------+-----------+---------------+
+
 ```
+
+The result appears to be what we expected. We know that the query runs every 5s and now every 1s. Check stdout in [terminal 1] to see if the frequency of dates returned has changed.
+
+```
+2017-04-23 17:47:06
+2017-04-23 17:47:12
+2017-04-23 17:47:18
+2017-04-23 17:47:24
+2017-04-23 17:47:30
+2017-04-23 17:47:36
+```
+
+Apparently not. Let's check if the query rule is matching as expected.
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules'
++---------+------+
+| rule_id | hits |
++---------+------+
+| 1       | 0    |
+| 2       | 0    |
+| 3       | 0    |
++---------+------+
+```
+
+That's interesting. We don't even see rule_id 101, which is the rule we specifically set it to in the insert statement. Let's look at the in memory mysql_query_rules table, runtime_mysql_query_rules.
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from runtime_mysql_query_rules'
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+| rule_id | active | username     | schemaname | flagIN | client_addr | proxy_addr | proxy_port | digest | match_digest | match_pattern         | negate_match_pattern | flagOUT | replace_pattern | destination_hostgroup | cache_ttl | reconnect | timeout | retries | delay | mirror_flagOUT | mirror_hostgroup | error_msg | log | apply | comment |
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+| 1       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .* FOR UPDATE | 0                    | NULL    | NULL            | 1                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
+| 2       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .*            | 0                    | NULL    | NULL            | 2                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
+| 3       | 1      | plam_mirror  | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | NULL                  | 0                    | NULL    | NULL            | 3                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | 4                | NULL      | NULL | 0     | NULL    |
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+```
+
+This confirms that the rule hasn't been loaded in memory. We still need to do that. Follow that with a query of the runtime_mysql_query_rules table to confirm.
+
+```
+root@0564f5bf969a:~# proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
+root@0564f5bf969a:~# proxy-admin -e 'SAVE MYSQL QUERY RULES TO DISK'
+root@0564f5bf969a:~# proxy-admin -e 'select * from runtime_mysql_query_rules'
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+----------------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+| rule_id | active | username     | schemaname | flagIN | client_addr | proxy_addr | proxy_port | digest | match_digest | match_pattern              | negate_match_pattern | flagOUT | replace_pattern | destination_hostgroup | cache_ttl | reconnect | timeout | retries | delay | mirror_flagOUT | mirror_hostgroup | error_msg | log | apply | comment |
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+----------------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+| 1       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .* FOR UPDATE      | 0                    | NULL    | NULL            | 1                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
+| 2       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .*                 | 0                    | NULL    | NULL            | 2                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
+| 3       | 1      | plam_mirror  | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | NULL                       | 0                    | NULL    | NULL            | 3                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | 4                | NULL      | NULL | 0     | NULL    |
+| 101     | 1      | NULL         | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | (SELECT .*) sleep\((\d+)\) | 0                    | NULL    | \1 sleep(1)     | NULL                  | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 0     | NULL    |
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+----------------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+```
+
 
 
 
