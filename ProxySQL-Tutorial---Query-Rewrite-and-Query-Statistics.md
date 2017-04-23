@@ -404,6 +404,50 @@ root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist 
 
 
 
+```
+root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules; select * from mysql_query_rules where rule_id=101\G'; master information_schema -e 'select * from processlist where user="plam_rewrite"'
++---------+------+
+| rule_id | hits |
++---------+------+
+| 1       | 0    |
+| 2       | 0    |
+| 3       | 0    |
+| 101     | 377  |
++---------+------+
+*************************** 1. row ***************************
+              rule_id: 101
+               active: 1
+             username: NULL
+           schemaname: NULL
+               flagIN: 0
+          client_addr: NULL
+           proxy_addr: NULL
+           proxy_port: NULL
+               digest: NULL
+         match_digest: NULL
+        match_pattern: SELECT .* sleep\((\d+)\)
+ negate_match_pattern: 0
+              flagOUT: NULL
+      replace_pattern: SELECT /* Sleeping process \1 */ sleep(1)
+destination_hostgroup: NULL
+            cache_ttl: NULL
+            reconnect: NULL
+              timeout: NULL
+              retries: NULL
+                delay: NULL
+       mirror_flagOUT: NULL
+     mirror_hostgroup: NULL
+            error_msg: NULL
+                  log: NULL
+                apply: 0
+              comment: NULL
++-------+--------------+------------------+------+---------+------+------------+------------------------------------------+---------+-----------+---------------+
+| ID    | USER         | HOST             | DB   | COMMAND | TIME | STATE      | INFO                                     | TIME_MS | ROWS_SENT | ROWS_EXAMINED |
++-------+--------------+------------------+------+---------+------+------------+------------------------------------------+---------+-----------+---------------+
+| 57594 | plam_rewrite | 172.18.0.3:41243 | plam | Query   |    1 | User sleep | SELECT /* Sleeping process 5 */ sleep(1) |     550 |         0 |             0 |
++-------+--------------+------------------+------+---------+------+------------+------------------------------------------+---------+-----------+---------------+
+```
+
 
 
 
