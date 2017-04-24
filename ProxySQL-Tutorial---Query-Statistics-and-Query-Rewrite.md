@@ -169,7 +169,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_servers'
 Last we look at the query rules table and confirm that rule 2 forwards all SELECT requests to the slave. 
 
 ```
-root@e3f6d75e0d11:~# proxy-admin -e 'select * from mysql_query_rules'
+root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_query_rules'
 +---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
 | rule_id | active | username     | schemaname | flagIN | client_addr | proxy_addr | proxy_port | digest | match_digest | match_pattern         | negate_match_pattern | flagOUT | replace_pattern | destination_hostgroup | cache_ttl | reconnect | timeout | retries | delay | mirror_flagOUT | mirror_hostgroup | error_msg | log | apply | comment |
 +---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
@@ -177,6 +177,35 @@ root@e3f6d75e0d11:~# proxy-admin -e 'select * from mysql_query_rules'
 | 2       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .*            | 0                    | NULL    | NULL            | 2                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
 | 3       | 1      | plam_mirror  | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | NULL                  | 0                    | NULL    | NULL            | 3                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | 4                | NULL      | NULL | 0     | NULL    |
 +---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+
+root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_query_rules where rule_id=2\G'
+*************************** 1. row ***************************
+              rule_id: 2
+               active: 1
+             username: plam_rewrite
+           schemaname: NULL
+               flagIN: 0
+          client_addr: NULL
+           proxy_addr: NULL
+           proxy_port: NULL
+               digest: NULL
+         match_digest: NULL
+        match_pattern: ^SELECT .*
+ negate_match_pattern: 0
+              flagOUT: NULL
+      replace_pattern: NULL
+destination_hostgroup: 2
+            cache_ttl: NULL
+            reconnect: NULL
+              timeout: NULL
+              retries: NULL
+                delay: NULL
+       mirror_flagOUT: NULL
+     mirror_hostgroup: NULL
+            error_msg: NULL
+                  log: NULL
+                apply: 1
+              comment: NULL
 ```
 
 Like MySQL you can use the information from the Stats table to identify and kill the connection via the proxy-admin. Let's kill the query now so we can move on to the next lesson.
@@ -218,7 +247,7 @@ In [terminal 1] run the following query and look at the various metrics.
 
 ```
 root@2608d0f27d75:~# set -e
-root@2608d0f27d75:~# while true; do proxy-sql -c -e "select /* Sleeping process */ sleep(5)"; date; sleep .3;done
+root@2608d0f27d75:~# while true; do proxy-sql -c -e "SELECT /* Sleeping process */ sleep(5)"; date; sleep .3;done
 
 ```
 
@@ -361,7 +390,7 @@ ConnPool_memory_bytes    71768
 
 ```
 
-The stats_mysql_query_digest is another helpful table. You may want to consider disabling performance_schema's query digest collection and use this table instead to offload performance hit to the proxies.
+The stats_mysql_query_digest is another helpful table. You may want to consider disabling performance_schema's query digest collection and use this table instead to offload the performance hit on the database to the proxies.
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
@@ -389,7 +418,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_digest'
 +-----------+------------+--------------+--------------------+-----------------------------------+------------+------------+------------+------------+----------+------------+
 ```
 
-The count_star data above shows that a "SELECT sleep(?)" ran 2 times agains hostgroup 2, which is the slave and hundreds of times against hostgroup 1, the master. The second output of the same query shows that count_star continues to increase as well as sum_time.
+The count_star data above shows that a "SELECT sleep(?)" ran 2 times against hostgroup 2, which is the slave and hundreds of times against hostgroup 1, the master. The second output of the same query shows that count_star continues to increase as well as sum_time.
 
 ### Query Rewrite
 
@@ -400,14 +429,9 @@ In [terminal 2]
 First show processlist to get the SQL that you want to rewrite. Then pass the output of the same query to perl.
 (See if there is an re2 compliant tool to use instead of perl. Check if re2 is pcre compliant)
 ```
-root@0564f5bf969a:~# proxy-admin -e 'select info from stats_mysql_processlist where info like "%Sleeping process%"'
-+----------------------------------------------------------------+
-| info                                                           |
-+----------------------------------------------------------------+
-|
-           SELECT /* Sleeping process */ sleep(5)
-            |
-+----------------------------------------------------------------+
+
+root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"'
+SELECT /* Sleeping process */ sleep(3600)
 
 root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist where info like "%Sleeping process%"' | perl -pe 's/(SELECT .*) (sleep\(\d+\))/\1 \2/'
 \n           SELECT /* Sleeping process */ sleep(1)\n
@@ -427,7 +451,7 @@ root@0564f5bf969a:~# proxy-admin -sNe 'select info from stats_mysql_processlist 
 Now the rewrite needs to be modified slightly, loaded into the proxy, and verified.
 ```
 
-root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) sleep\((\d+)\)', '\1 sleep(1)')"
+root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) (sleep\(\d+\))', '\1 sleep(1)')"
 
 root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_query_rules where rule_id=101\G'
 *************************** 1. row ***************************
@@ -441,7 +465,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_query_rules where rule_
            proxy_port: NULL
                digest: NULL
          match_digest: NULL
-        match_pattern: (SELECT .*) sleep\((\d+)\)
+        match_pattern: (SELECT .*) (sleep\(\d+\))
  negate_match_pattern: 0
               flagOUT: NULL
       replace_pattern: \1 sleep(1)
@@ -471,7 +495,7 @@ The result appears to be what we expected. We know that the query runs every 5s 
 2017-04-23 17:47:36
 ```
 
-Apparently not. Let's check if the query rule is matching as expected. (possibly bug in proxysql) - Ovais
+Apparently not. Let's check if the query rule is matching as expected.
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules'
@@ -497,7 +521,40 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from runtime_mysql_query_rules'
 +---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
 ```
 
-This confirms that the rule hasn't been loaded in memory. We still need to do that. Follow that with a query of the runtime_mysql_query_rules table to confirm.
+This confirms that the rule hasn't been loaded in memory. The following is a good query to run to quickly see if any rules haven't been loaded into memory. As noted earlier in our talk having the separation between memory and runtime offers the ability to rollback mistakes from disk.
+
+```
+root@e3f6d75e0d11:~# proxy-admin -e 'select mysql_query_rules.* from mysql_query_rules left join runtime_mysql_query_rules using (rule_id)  where runtime_mysql_query_rules.rule_id is null\G'
+*************************** 1. row ***************************
+              rule_id: 101
+               active: 1
+             username: NULL
+           schemaname: NULL
+               flagIN: 0
+          client_addr: NULL
+           proxy_addr: NULL
+           proxy_port: NULL
+               digest: NULL
+         match_digest: NULL
+        match_pattern: (SELECT .*) sleep\((\d+)\)
+ negate_match_pattern: 0
+              flagOUT: NULL
+      replace_pattern: \1 sleep(1)
+destination_hostgroup: NULL
+            cache_ttl: NULL
+            reconnect: NULL
+              timeout: NULL
+              retries: NULL
+                delay: NULL
+       mirror_flagOUT: NULL
+     mirror_hostgroup: NULL
+            error_msg: NULL
+                  log: NULL
+                apply: 0
+              comment: NULL
+```
+
+Next laod the rules, save to disk and confirm the rule is in runtime.
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
@@ -516,72 +573,158 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from runtime_mysql_query_rules'
 Now that we've confirmed the rule is actually loaded let's check the stats
 
 ```
-root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_query_rules'
+root@d84d707d8eb8:~# proxy-admin -e 'select * from stats_mysql_query_rules'
 +---------+------+
 | rule_id | hits |
 +---------+------+
 | 1       | 0    |
-| 2       | 0    |
+| 2       | 14   |
 | 3       | 0    |
-| 101     | 265  |
+| 101     | 0    |
++---------+------+
+```
+
+What do you notice about the output?  It appears that rule 2, the rule used to redirect selects to the slave is preventing our new rule from executing. 
+
+
+
+One option we have is to deactivate the rule. We'll try that now.
+
+```
+
+proxy-admin -e 'UPDATE mysql_query_rules SET active = 0 WHERE rule_id = 2'
+proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
+
+```
+
+Now lets check the stats
+
+```
+root@d84d707d8eb8:~# proxy-admin -e 'select * from stats_mysql_query_rules'
++---------+------+
+| rule_id | hits |
++---------+------+
+| 1       | 0    |
+| 3       | 0    |
+| 101     | 1    |
 +---------+------+
 
 ```
 
-We can see the rule is matching. Now let's see the modified query. Since it's sleeping less you may have to "show processlist" a couple times to see it.
+And check ProxySQL's processlist
 
 ```
-root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_processlist'
-+----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
-| ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                                           |
-+----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
-| 1        | 43671     | plam_rewrite | plam | 172.18.0.2 | 35537    | 1         | 172.18.0.3 | 41243      | master   | 3306     | Query   | 572     |
-           SELECT /* Sleeping process */ sleep(1)
-            |
-+----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------------------------------+
+root@d84d707d8eb8:~# proxy-admin -e 'show full processlist'
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------+
+| ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                   |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------+
+| 1        | 275       | plam_rewrite | plam | 172.18.0.2 | 35599    | 1         | 172.18.0.3 | 34505      | master   | 3306     | Query   | 648     | SELECT /* Sleeping process */ sleep(1) |
++----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+----------------------------------------+
 
 ```
 
-Last, for fun break the query which will cause the script in [terminal 1] to exit.
+Ok we can see that the rule is working as expected. But let's see if we can re-activate the rule to redirect queries to the slave as well as rewrite our select statement.
+
+
+First activate query rule 2 and confirm it is being used.
+```
+proxy-admin -e 'UPDATE mysql_query_rules SET active = 1 WHERE rule_id = 2'
+proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
+
+root@d84d707d8eb8:~# proxy-admin -e 'select * from stats_mysql_query_rules'
++---------+------+
+| rule_id | hits |
++---------+------+
+| 1       | 0    |
+| 2       | 1    |
+| 3       | 0    |
+| 101     | 0    |
++---------+------+
+
+```
+
+So we can see the redirect query is being used again. Next, we're doing to create a relationship between query 2 and query 101, our query to reduce sleep time. First we need
+to build the relationship. We do this with the flagOUT field for query 2. We'll use the number 22. On query 101 we'll need to set its flagIN field to 22 as well. This establishes the relationship between the 2 queries. As you can see the order of execution is based on the value in rule_id, the lower number is executed first. One more item of note is the apply field. This must be set to 1 on the last rule to be executed.
+
+```
+# Update Rule 2
+proxy-admin -e 'UPDATE mysql_query_rules SET flagOUT = 22, apply = 0 WHERE rule_id = 2'
+
+# Update Rule 101
+proxy-admin -e 'UPDATE mysql_query_rules SET flagIN = 22, apply = 1 WHERE rule_id = 101'
+
+# Load to runtime
+proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
+
+```
+
+Now let's confirm everything is working
+
+```
+root@d84d707d8eb8:~# proxy-admin -e 'select * from stats_mysql_query_rules'
++---------+------+
+| rule_id | hits |
++---------+------+
+| 1       | 0    |
+| 2       | 31   |
+| 3       | 0    |
+| 101     | 31   |
++---------+------+
+
+```
+
+Let's look at both processlists for proxy and slave to confirm redirection and rewrite are happening.
+
+```
+root@d84d707d8eb8:~# proxy-admin -e 'show processlist'
++-----------+--------------+------+-----------+---------+---------+----------------------------------------+
+| SessionID | user         | db   | hostgroup | command | time_ms | info                                   |
++-----------+--------------+------+-----------+---------+---------+----------------------------------------+
+| 674       | plam_rewrite | plam | 2         | Query   | 908     | SELECT /* Sleeping process */ sleep(1) |
++-----------+--------------+------+-----------+---------+---------+----------------------------------------+
+
+root@d84d707d8eb8:~# slave -e 'show processlist'
++------+--------------+------------------+------+---------+------+--------------------------------------------------------+----------------------------------------+-----------+---------------+
+| Id   | User         | Host             | db   | Command | Time | State                                                  | Info                                   | Rows_sent | Rows_examined |
++------+--------------+------------------+------+---------+------+--------------------------------------------------------+----------------------------------------+-----------+---------------+
+|    6 | system user  |                  | NULL | Connect | 2272 | Waiting for master to send event                       | NULL                                   |         0 |             0 |
+|    7 | system user  |                  | NULL | Connect | 2255 | Slave has read all relay log; waiting for more updates | NULL                                   |         0 |             0 |
+|    9 | proxysql     | 172.18.0.3:47891 | NULL | Sleep   |    1 |                                                        | NULL                                   |         0 |             0 |
+|  129 | plam_rewrite | 172.18.0.3:48381 | plam | Query   |    0 | User sleep                                             | SELECT /* Sleeping process */ sleep(1) |         0 |             0 |
+| 1138 | root         | 172.18.0.2:38133 | NULL | Query   |    0 | starting                                               | show processlist                       |         0 |             0 |
++------+--------------+------------------+------+---------+------+--------------------------------------------------------+----------------------------------------+-----------+---------------+
+
+```
+
+Everything looks good.
+
+Last, for fun let's rewrite the query and break it, will cause the script in [terminal 1] to exit.
 
 In [terminal 2]
 ```
-root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "DELETE FROM mysql_query_rules WHERE rule_id=101"
+proxy-admin -e "DELETE FROM mysql_query_rules WHERE rule_id=101"
 
-root@0564f5bf969a:/usr/local/scripts# proxy-admin -e "INSERT INTO mysql_query_rules (rule_id, active, flagIN, match_pattern, replace_pattern) VALUES (101,1,0, '(SELECT .*) sleep\((\d+)\)', '\1 XXXXX(1)')"
+proxy-admin -e "INSERT INTO mysql_query_rules (rule_id, active, flagIN, apply, match_pattern, replace_pattern) VALUES (101,1,22,1, '(SELECT .*) (sleep\(\d+\))', '\1 XXXXX(1)')"
 
-root@0564f5bf969a:~# proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
-root@0564f5bf969a:~# proxy-admin -e 'SAVE MYSQL QUERY RULES TO DISK'
+proxy-admin -e 'LOAD MYSQL QUERY RULES TO RUNTIME'
 
 ```
 
 Confirm exit in [terminal 1]
 ```
-2017-04-23 18:17:31
-2017-04-23 18:17:33
-2017-04-23 18:17:35
-Traceback (most recent call last):
-  File "./problem1.py", line 14, in <module>
-    run_sql(stmt, output=None)
-  File "/usr/local/scripts/mysql_common.py", line 53, in run_sql
-    cur.execute(stmt)
-  File "/usr/lib/python2.7/dist-packages/MySQLdb/cursors.py", line 174, in execute
-    self.errorhandler(self, exc, value)
-  File "/usr/lib/python2.7/dist-packages/MySQLdb/connections.py", line 36, in defaulterrorhandler
-    raise errorclass, errorvalue
-_mysql_exceptions.OperationalError: (1305, 'FUNCTION plam.XXXXX does not exist')
+Mon Apr 24 18:37:27 UTC 2017
++----------+
+| sleep(5) |
++----------+
+|        0 |
++----------+
+Mon Apr 24 18:37:32 UTC 2017
++----------+
+| sleep(5) |
++----------+
+|        0 |
++----------+
+Mon Apr 24 18:37:37 UTC 2017
+ERROR 1305 (42000) at line 1: FUNCTION plam.XXXXX does not exist
+ubuntu@ip-172-30-0-137:~/proxysql-tutorial$
 ```
-
-
-
-
-
-
-
-
-
-
-
-
-
-
