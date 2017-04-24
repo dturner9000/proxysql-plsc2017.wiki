@@ -200,10 +200,10 @@ root@0564f5bf969a:~# proxy-admin -e 'show tables from stats'
 Rather than read off the list of tables, columns, and their definitions we will look at queries and their impact on the statistics. This will not only give you a better idea of what's available but hands on experience.
 
 
-In [terminal 1] kick of the problem1.py script and look at the various metrics.
+In [terminal 1] run the following query and look at the various metrics.
 
 ```
-problem1.py
+while true; do proxy-sql -e "SELECT /* Sleeping process */ sleep(5)"; date; sleep .3;done
 ```
 
 In [terminal 2] run the following commands.
