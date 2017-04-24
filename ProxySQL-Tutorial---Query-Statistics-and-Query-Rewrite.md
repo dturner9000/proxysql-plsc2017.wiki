@@ -20,12 +20,12 @@ docker exec -it mgr bash
 In [terminal 1] let's get familiar with the environment. Run the hostlist command
 ```
 root@0564f5bf969a:~# hostlist
-master
-mysqla
-mysqlb
 proxy-admin
 proxy-sql
+master
 slave
+mysqla
+mysqlb
 
 ```
 The above command lists all of the ProxySQL and MySQL containers we will use in the tutorial. They are actually aliases for mysql client connections to the corresponding container. Note: proxy-admin and proxy-sql share the same container, proxysql, but have different levels of access. See below.
@@ -56,6 +56,7 @@ In [terminal 1] execute a long running select using the proxy sql client.
 
 ``` 
 proxy-sql -c -e 'SELECT /* Sleeping process */ sleep(3600)'
+
 ```
 
 In [terminal 2] take a look at the processlist via the proxy. This requires the proxy-admin connection.
@@ -105,7 +106,7 @@ So proxysql has redirected the query to the slave. Why?
 ProxySQL offers more details with "show full processlist". Take a look. 
 IMPORTANT: Update this with same info as above since it was queried at a later time.
 ```
-root@0564f5bf969a:~# mysql -u admin -padmin -h proxysql -P6032  -e 'show full processlist'
+root@0564f5bf969a:~# proxy-admin -e 'show full processlist'
 Warning: Using a password on the command line interface can be insecure.
 +----------+-----------+--------------+------+------------+----------+-----------+------------+------------+----------+----------+---------+---------+-------------------------------------------+
 | ThreadID | SessionID | user         | db   | cli_host   | cli_port | hostgroup | l_srv_host | l_srv_port | srv_host | srv_port | command | time_ms | info                                      |
@@ -150,7 +151,7 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_replication_hostgroups'
 +------------------+------------------+---------+
 ```
 
-mysql_servers looks promising as well.
+mysql_servers enables us to see which hostgroup the reader_hostgroup, 2, maps to. In this case the slave.
 
 ```
 root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_servers'
@@ -163,6 +164,19 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from mysql_servers'
 | 4            | mysqlb   | 3306 | ONLINE | 1      | 0           | 1000            | 0                   | 0       | 0              |         |
 +--------------+----------+------+--------+--------+-------------+-----------------+---------------------+---------+----------------+---------+
 
+```
+
+Last we look at the query rules table and confirm that rule 2 forwards all SELECT requests to the slave. 
+
+```
+root@e3f6d75e0d11:~# proxy-admin -e 'select * from mysql_query_rules'
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+| rule_id | active | username     | schemaname | flagIN | client_addr | proxy_addr | proxy_port | digest | match_digest | match_pattern         | negate_match_pattern | flagOUT | replace_pattern | destination_hostgroup | cache_ttl | reconnect | timeout | retries | delay | mirror_flagOUT | mirror_hostgroup | error_msg | log | apply | comment |
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
+| 1       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .* FOR UPDATE | 0                    | NULL    | NULL            | 1                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
+| 2       | 1      | plam_rewrite | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | ^SELECT .*            | 0                    | NULL    | NULL            | 2                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | NULL             | NULL      | NULL | 1     | NULL    |
+| 3       | 1      | plam_mirror  | NULL       | 0      | NULL        | NULL       | NULL       | NULL   | NULL         | NULL                  | 0                    | NULL    | NULL            | 3                     | NULL      | NULL      | NULL    | NULL    | NULL  | NULL           | 4                | NULL      | NULL | 0     | NULL    |
++---------+--------+--------------+------------+--------+-------------+------------+------------+--------+--------------+-----------------------+----------------------+---------+-----------------+-----------------------+-----------+-----------+---------+---------+-------+----------------+------------------+-----------+-----+-------+---------+
 ```
 
 Like MySQL you can use the information from the Stats table to identify and kill the connection via the proxy-admin. Let's kill the query now so we can move on to the next lesson.
@@ -203,7 +217,9 @@ Rather than read off the list of tables, columns, and their definitions we will 
 In [terminal 1] run the following query and look at the various metrics.
 
 ```
-while true; do proxy-sql -e "SELECT /* Sleeping process */ sleep(5)"; date; sleep .3;done
+root@2608d0f27d75:~# set -e
+root@2608d0f27d75:~# while true; do proxy-sql -c -e "select /* Sleeping process */ sleep(5)"; date; sleep .3;done
+
 ```
 
 In [terminal 2] run the following commands.
@@ -322,26 +338,26 @@ root@0564f5bf969a:~# proxy-admin -e 'select * from stats_mysql_global'
 
 # Consolidated view
 root@0564f5bf969a:~# proxy-admin -e "select * from stats_mysql_global" |awk '{if ($2 > 0) print }'
-Variable_Name	Variable_Value
-ProxySQL_Uptime	26254
-Client_Connections_created	1174
-Server_Connections_connected	1
-Server_Connections_created	4
-Queries_backends_bytes_recv	15221
-Queries_backends_bytes_sent	72615
-Query_Processor_time_nsec	10512368
-Backend_query_time_nsec	83897417
-mysql_session_internal_bytes	20216
-Com_autocommit	1168
-Com_autocommit_filtered	1168
-Questions	2348
-Slow_queries	1169
-Servers_table_version	6
-MySQL_Thread_Workers	4
-MySQL_Monitor_Workers	8
-ConnPool_get_conn_success	1174
-SQLite3_memory_bytes	1195968
-ConnPool_memory_bytes	71768
+Variable_Name    Variable_Value
+ProxySQL_Uptime    26254
+Client_Connections_created    1174
+Server_Connections_connected    1
+Server_Connections_created    4
+Queries_backends_bytes_recv    15221
+Queries_backends_bytes_sent    72615
+Query_Processor_time_nsec    10512368
+Backend_query_time_nsec    83897417
+mysql_session_internal_bytes    20216
+Com_autocommit    1168
+Com_autocommit_filtered    1168
+Questions    2348
+Slow_queries    1169
+Servers_table_version    6
+MySQL_Thread_Workers    4
+MySQL_Monitor_Workers    8
+ConnPool_get_conn_success    1174
+SQLite3_memory_bytes    1195968
+ConnPool_memory_bytes    71768
 
 ```
 
@@ -555,6 +571,7 @@ Traceback (most recent call last):
     raise errorclass, errorvalue
 _mysql_exceptions.OperationalError: (1305, 'FUNCTION plam.XXXXX does not exist')
 ```
+
 
 
 
