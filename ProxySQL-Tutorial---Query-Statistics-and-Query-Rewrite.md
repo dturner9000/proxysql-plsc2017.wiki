@@ -104,7 +104,6 @@ root@0564f5bf969a:~# slave -e 'show processlist'
 So proxysql has redirected the query to the slave. Why?
 
 ProxySQL offers more details with "show full processlist". Take a look. 
-IMPORTANT: Update this with same info as above since it was queried at a later time.
 ```
 root@0564f5bf969a:~# proxy-admin -e 'show full processlist'
 Warning: Using a password on the command line interface can be insecure.
